@@ -31,7 +31,7 @@ const STATUS = { announced: "Annonserad", completed: "Genomförd", cancelled: "A
 const STATUS_CHIP = { announced: "pågår", completed: "genomförd", cancelled: "avbruten" };
 const ACUTE_TEXT = "Kassan räcker mindre än en månad enligt senaste rapporten. Bolaget behöver kapital nu eller har kreditlöften (visas om de finns i rapporten).";
 
-const garanti = { id: null, results: [], active: -1, timer: null, seq: 0, searching: false, data: null, guarantor: null };
+const garanti = { id: null, results: [], active: -1, timer: null, seq: 0, searching: false, data: null, guarantor: null, amount: 1e6 };
 const expandedProspects = new Set();
 // bands: valda runway-grupper (tom mängd = alla). facets: andra filterlagret, flerval per grupp.
 const state = { items: [], bands: new Set(["3_9"]), facets: { sector: new Set(), marker: new Set() }, query: "",
@@ -1560,6 +1560,48 @@ function gLiquidity(d) {
   return gCard(title, cap + table);
 }
 
+const GRADE_CLASS = { A: "high", B: "high", C: "mid", D: "low", E: "low" };
+const DRIVER_TEXT = {
+  guarantee_share: (v, t) => `Garantin är ${gPct(100 * v, 0)} av emissionen (typiskt ${gPct(100 * t, 0)})`,
+  size_to_market_cap: (v, t) => `Emissionen är ${gPct(100 * v, 0)} av börsvärdet (typiskt ${gPct(100 * t, 0)})`,
+  fee_pct: (v, t) => `Ersättningen är ${gPct(v)} (typiskt ${gPct(t)}); hög ersättning betyder att marknaden ser hög risk`,
+};
+
+function gAmountInput() {
+  const value = (garanti.amount || 1e6) / 1e6;
+  return `<label class="g-amount">Garantibelopp <input type="number" id="gAmount" min="0.01" step="0.1" value="${value}" inputmode="decimal"> MSEK</label>`;
+}
+
+function gModel(d) {
+  const m = d.profit_model;
+  const title = "Lönsamhetsmodell";
+  if (!m) return gCard(title, `${gAmountInput()}<p class="source">Ingen garanti registrerad för bolaget, så modellen har inget att räkna på.</p>`);
+  const p = m.prediction || {}, deal = m.deal || {}, s = m.signals || {}, info = m.model || {};
+  const grade = p.grade ? `<span class="score ${GRADE_CLASS[p.grade] || ""}" title="Betyg A–E: förväntad avkastning och risk att fastna">${escapeHtml(p.grade)}</span>` : "";
+  const decided = deal.status === "decided"
+    ? `<p class="source">Utfallet är känt (${gPct(deal.subscription_rate_pct, 0)} tecknat, ${gPct(100 * (deal.utilized_share || 0), 0)} av garantin användes). Siffrorna visar vad modellen hade sagt i förväg.</p>` : "";
+  const head = `<p class="source">Garanti ${date(deal.date)}: ${msek(deal.guarantee_amount, deal.currency)} av ${msek(deal.gross_amount, deal.currency)}, ersättning ${deal.fee_pct != null ? `${gPct(deal.fee_pct)} ${deal.fee_in_shares ? "i aktier" : "kontant"}` : "saknas"}${deal.guarantors ? `, garant ${escapeHtml(deal.guarantors)}` : ""}.</p>`;
+  const ret = p.expected_return_pct;
+  const callouts = `<div class="g-callouts">
+      <div><span>Förväntad avkastning på ${gAmt(p.amount)}</span><strong class="${pctClass(ret)}">${ret == null ? "—" : `${signedPct(ret)} · ${gAmt(p.expected_result)}`}</strong></div>
+      <div><span>Chans att slippa köpa aktier</span><strong>${gPct(p.p_unused == null ? null : 100 * p.p_unused, 0)}</strong></div>
+      <div><span>Risk att fastna (inte sålt på ${info.max_exit_days} dagar)</span><strong class="${p.p_stuck > 0.1 ? "down" : ""}">${p.p_stuck == null ? "okänd" : gPct(100 * p.p_stuck, 0)}</strong></div>
+      <div><span>Risk för förlust</span><strong class="${p.p_loss > 0.25 ? "down" : ""}">${gPct(p.p_loss == null ? null : 100 * p.p_loss, 0)}</strong></div></div>`;
+  const grid = `<div class="g-grid">${gKv("Om garantin inte används", signedPct(p.result_if_unused_pct))}${gKv("Median om den används", signedPct(p.median_if_used_pct))}${gKv("Sämsta tiondelen", signedPct(p.worst_decile_pct), "9 av 10 utfall är bättre än så")}${gKv("Sälja ut vid full tilldelning", p.days_if_fully_used == null ? "—" : `${num(p.days_if_fully_used)} dagar`)}${gKv(`Största belopp (risk att fastna ≤ ${gPct(100 * info.stuck_limit, 0)})`, p.max_amount == null ? "—" : gAmt(p.max_amount))}</div>`;
+  const drivers = (p.drivers || []).filter((x) => x.value != null).map((x) => {
+    const text = DRIVER_TEXT[x.feature] ? DRIVER_TEXT[x.feature](x.value, x.typical) : x.label;
+    const dir = Math.abs(x.effect) < 0.05 ? "påverkar knappt" : x.effect > 0 ? "ökar chansen att slippa köpa" : "minskar chansen att slippa köpa";
+    return `<li>${escapeHtml(text)}: <strong class="${Math.abs(x.effect) < 0.05 ? "" : x.effect > 0 ? "up" : "down"}">${dir}</strong></li>`;
+  }).join("");
+  const signals = `<div class="g-grid">${gKv("Teckningsåtaganden", gPct(s.commitment_share == null ? null : 100 * s.commitment_share, 0))}${gKv("Units (aktier och optioner)", s.units ? "Ja" : "Nej", "Unitemissioner har historiskt oftare tagit garantin i anspråk")}${gKv("Kurs 20 dagar före beskedet", signedPct(s.trend_20d == null ? null : 100 * s.trend_20d))}${gKv("Kurs nu mot teckningskurs", s.price_vs_issue_pct == null ? "—" : `${signedPct(s.price_vs_issue_pct)} (${date(s.latest_date)})`, "Före avskiljningen ingår teckningsrättens värde i kursen")}</div>`;
+  const missing = p.missing ? `<p class="source">${escapeHtml(p.missing[0].toUpperCase() + p.missing.slice(1))}, så avkastningen kan inte räknas.</p>` : "";
+  const recent = info.unused_rate_recent == null ? "" : `, de senaste tolv månaderna slapp garanterna köpa i ${gPct(100 * info.unused_rate_recent, 0)} av ${info.n_recent}`;
+  const note = `<p class="source">Kalibrerad på ${info.n} garantier i radarn${recent}. Tilldelade aktier säljs med högst ${info.sell_share_pct} % av dagsvolymen till historiska kurser (i snitt ${num(100 * info.exit_ratio, 0)} % av teckningskursen, ${info.n_exit} affärer); det som inte hinner säljas på ${info.max_exit_days} dagar räknas med ${num(100 * info.illiquid_haircut, 0)} % rabatt. Modellen är ett stöd, inte en prognos för enskilda bolag.</p>`;
+  return gCard(`${title} ${grade}`, gAmountInput() + head + decided + callouts + missing + grid
+    + (drivers ? `<h4>Vad som driver sannolikheten</h4><ul class="g-reasons">${drivers}</ul>` : "")
+    + `<h4>Övriga signaler</h4>${signals}` + note);
+}
+
 function gWarrantState(w) {
   const day = 86400000, now = Date.now();
   const s = w.exercise_start ? Date.parse(w.exercise_start) : NaN, e = w.exercise_end ? Date.parse(w.exercise_end) : NaN;
@@ -1588,11 +1630,33 @@ function renderGarantiCompany(d) {
   const timeline = dealTimeline(d.financing);
   $("#gCompany").innerHTML = `<div class="g-company fade-in">${gHeader(d)}
     <div class="tabs g-tabs" role="tablist" aria-label="Garantiunderlag">${tab("overview", "Behov och marknad")}${tab("owners", "Ägare och handel")}${tab("issues", "Emissioner och garantier")}</div>
-    ${pane("overview", gNeed(d) + gMarket(d) + gLiquidity(d))}
+    ${pane("overview", gModel(d) + gNeed(d) + gMarket(d) + gLiquidity(d))}
     ${pane("owners", gOwners(d) + gShort(d) + gInsiders(d))}
     ${pane("issues", `${timeline ? gCard("Tidslinje", timeline) : ""}${gFinancing(d)}<div id="gHistory">${gHistory(d)}</div>${gAuth(d)}${gWarrants(d)}`)}
     ${upd}</div>`;
 }
+
+function gUrl(id) { return `api/guarantee/${id}?amount=${Math.round(garanti.amount || 1e6)}`; }
+
+async function reloadGaranti() {   // nytt garantibelopp: räkna om utan att tömma sidan
+  const id = garanti.id;
+  if (!id) return;
+  try {
+    const d = await api(gUrl(id));
+    if (garanti.id === id) renderGarantiCompany(d);
+  } catch (error) {
+    const box = document.querySelector("#gCompany .g-amount");
+    if (box) box.insertAdjacentHTML("afterend", `<p class="source">Kunde inte räkna om (${escapeHtml(error.message)}).</p>`);
+  }
+}
+
+document.addEventListener("change", (event) => {
+  if (event.target.id !== "gAmount") return;
+  const value = Number(String(event.target.value).replace(",", "."));
+  if (!(value > 0)) return;
+  garanti.amount = Math.min(1000, Math.max(0.01, value)) * 1e6;
+  reloadGaranti();
+});
 
 async function openGaranti(id, push = true) {
   garanti.id = id;
@@ -1604,7 +1668,7 @@ async function openGaranti(id, push = true) {
   $("#gSearch").setAttribute("aria-expanded", "false");
   $("#gCompany").innerHTML = '<div class="g-company"><div class="g-card"><span class="sk" style="width:50%;height:24px"></span><span class="sk" style="width:30%;margin-top:10px"></span></div><div class="g-card"><span class="sk block"></span></div><div class="g-card"><span class="sk block"></span></div></div>';
   try {
-    const d = await api(`api/guarantee/${id}`);
+    const d = await api(gUrl(id));
     if (garanti.id !== id) return;
     renderGarantiCompany(d);
   } catch (error) {

@@ -331,10 +331,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return JSONResponse(items, headers={"Cache-Control": "no-store"})
 
     @app.get("/api/guarantee/{company_id}")
-    def guarantee_view(company_id: int) -> JSONResponse:
+    def guarantee_view(company_id: int, amount: float = 1_000_000.0) -> JSONResponse:
+        amount = min(max(amount, 10_000.0), 1e9)   # garantibelopp i kronor
         connection = db()
         try:
-            payload = guarantee.build(connection, company_id, date.today().isoformat())
+            payload = guarantee.build(connection, company_id, date.today().isoformat(), amount=amount)
         finally:
             connection.close()
         if payload is None:

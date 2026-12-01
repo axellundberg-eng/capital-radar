@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import statistics
 from datetime import date
 from pathlib import Path
 
@@ -371,6 +372,9 @@ def main(argv: list[str] | None = None) -> int:
     corrections.add_argument("action", choices=["list", "revert"])
     corrections.add_argument("id", type=int, nargs="?")
     corrections.add_argument("--company", type=int)
+    gmodel = sub.add_parser("guarantee-model", help="lönsamhetsmodellen för garantier: kalibrering och träffsäkerhet")
+    gmodel.add_argument("--loo", action="store_true", help="räkna träffsäkerhet med leave-one-out (tar några sekunder)")
+    gmodel.add_argument("--deals", action="store_true", help="skriv ut alla affärer modellen kalibreras på")
     args = parser.parse_args(argv)
     if args.command == "serve":
         return serve()
@@ -391,6 +395,21 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "qualify":
         return qualify_command(args, connection, today)
+    if args.command == "guarantee-model":
+        from . import guarantee_model
+
+        obs = guarantee_model.observations(connection)
+        model = guarantee_model.fit(obs, today)
+        out = {"model": {k: v for k, v in model.items() if k != "utilization_when_used"},
+               "utilization_when_used": {"n": len(model["utilization_when_used"]),
+                                         "quartiles": statistics.quantiles(model["utilization_when_used"], n=4)
+                                         if len(model["utilization_when_used"]) > 1 else None}}
+        if args.loo:
+            out["leave_one_out"] = guarantee_model.leave_one_out(obs)
+        if args.deals:
+            out["deals"] = obs
+        print(json.dumps(out, ensure_ascii=False, default=str, indent=1))
+        return 0
     if args.command == "review":
         return review_command(args, connection, today)
     if args.command in ("market", "insiders"):

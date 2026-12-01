@@ -307,6 +307,9 @@ tr.expand > td { padding: 0; background: var(--muted-bg); }
 .g-callouts span { display: block; font-size: 12px; color: var(--muted); }
 .g-callouts strong { font-size: 18px; }
 .g-table { max-height: 320px; box-shadow: none; }
+.g-amount { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); margin: 0 0 8px; }
+.g-amount input { width: 90px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; font: inherit; color: var(--text, inherit); background: transparent; }
+.g-card h3 .score { font-size: 14px; margin-left: 6px; vertical-align: middle; }
 .g-company .facts { grid-template-columns: 1fr; }
 .g-company .facts a { font-size: 12px; }
 @media (max-width: 600px) { .g-callouts { grid-template-columns: 1fr; } .g-search input { font-size: 16px; } }

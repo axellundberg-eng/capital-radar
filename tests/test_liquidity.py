@@ -132,3 +132,22 @@ def test_posts_chained_within_the_gap_are_one_deal():
             row(type="rights_issue", event_date="2025-05-27", guarantee_amount=15e6),
             row(type="rights_issue", event_date="2025-06-13", guarantee_fee_pct=12.0)]
     assert len(liquidity._groups(rows)) == 1
+
+
+def test_price_per_share_is_read_next_to_the_unit_price():
+    rows = [row(type="rights_issue", event_date="2026-11-25", gross_amount=13.7e6, guarantee_amount=9e6,
+                guarantee_fee_pct=12.0, issue_price=30.0,
+                quote="Teckningskursen ... 30 SEK per unit, motsvarande 15 SEK per aktie.")]
+    assert liquidity.deal_terms(liquidity._groups(rows)[0], rows)["issue_price"] == 15.0
+    english = [{"quote": "SEK 0.39 per unit, corresponding to SEK 0.078 per Class B share"}]
+    assert liquidity.per_share_price(english) == 0.078
+    assert liquidity.per_share_price([{"quote": "motsvarande cirka 42,6 procent"}]) is None
+
+
+def test_unit_price_above_the_share_price_gives_a_reason_not_a_loss():
+    rows = [row(type="rights_issue", event_date="2026-02-01", gross_amount=10e6, guarantee_amount=5e6,
+                guarantee_fee_pct=12.0, issue_price=7.6),
+            row(type="rights_issue", event_date="2026-02-20", status="completed", subscription_rate_pct=40.0)]
+    points = days(100, start=date(2026, 1, 1), close=3.0, volume=1e6)
+    deal = liquidity.block(points, rows, None)["deals"][0]
+    assert deal["result"] is None and "per unit" in deal["missing"]

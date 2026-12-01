@@ -59,3 +59,30 @@ Garanten säljer alltid direkt, men aldrig mer än 20 % av dagens volym. Se `src
   `result` (kr), `result_pct`, `exit` (dagar, intäkt, `complete`, `open`) eller `missing` (skäl).
   Försäljningen startar `registration_days` (10) handelsdagar efter utfallet; ej sålt efter
   `max_exit_days` (60) räknas som fastnat och värderas till sista kurs.
+  Teckningskursen räknas per aktie: står "motsvarande X SEK per aktie" bredvid priset per unit används
+  det. Ligger teckningskursen över 1,3 x kursen före beskedet (pris per unit utan priset per aktie) blir
+  `missing` "teckningskursen per aktie saknas (pris per unit)" i stället för en falsk förlust.
+
+## profit_model (lönsamhetsmodell, `?amount=` i kronor, standard 1 000 000)
+
+Bolagets senaste garantiaffär, pågående (`deal.status` "open") eller avgjord ("decided"). Se
+`src/radar/guarantee_model.py`; kalibrering och träffsäkerhet: `python -m radar guarantee-model --loo`.
+null om bolaget saknar registrerad garanti. `amount` styr också `liquidity`.
+
+- `deal`: `date`, `status`, `gross_amount`, `guarantee_amount`, `fee_pct`, `fee_in_shares`, `issue_price`
+  (per aktie), `guarantors`, `subscription_rate_pct`, `utilized_share`.
+- `features`: faktorerna i sannolikheten: `guarantee_share` (garanti / emission), `size_to_market_cap`
+  (emission / börsvärde före beskedet), `fee_pct`. null = okänd, räknas som typisk.
+- `signals`: visas men ingår inte i sannolikheten: `commitment_share`, `units`, `trend_20d`,
+  `market_cap_before`, `latest_close`, `latest_date`, `price_vs_issue_pct`.
+- `prediction`: `p_unused` (chans att garantin inte används), `expected_return_pct`, `expected_result` (kr),
+  `p_stuck` (risk att inte hinna sälja på 60 dagar vid 20 % av volymen), `p_loss`, `result_if_unused_pct`,
+  `median_if_used_pct`, `worst_decile_pct`, `days_if_fully_used`, `max_amount` (största belopp med
+  risk att fastna högst `model.stuck_limit`), `grade` A–E, `drivers` (faktor, värde, typiskt värde,
+  `effect` i log-odds: positivt = större chans att slippa köpa), `missing` (t.ex. "ersättningen saknas").
+- `model`: `n`, `n_recent`, `unused_rate_all`, `unused_rate_recent`, `exit_ratio` (kurs vid utförsäljning /
+  teckningskurs när garantin använts), `n_exit`, `illiquid_haircut`, `price_factor`, `stuck_limit`,
+  `max_exit_days`, `sell_share_pct`, `fitted_on`.
+
+Betyg: A >= 8 % förväntat och risk att fastna <= 5 %; B >= 5 % och <= 10 %; C >= 2 % och <= 20 %;
+D >= -2 % och <= 40 %; annars E. Okänd omsättning räknas som 20 % risk att fastna.

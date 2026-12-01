@@ -11,7 +11,7 @@ import json
 import sqlite3
 from datetime import date, datetime, timezone
 
-from . import insiders, liquidity, market, owners, shorts
+from . import guarantee_model, insiders, liquidity, market, owners, shorts
 from .authorizations import latest as latest_authorizations
 from .calendar import next_report
 from .fx import latest_rates
@@ -193,8 +193,10 @@ def warrants_outstanding(rows: list[dict], today: str) -> list[dict]:
     return result
 
 
-def build(connection: sqlite3.Connection, company_id: int, today: str | None = None) -> dict | None:
-    """Hela /api/guarantee-svaret, eller None om bolaget saknas."""
+def build(connection: sqlite3.Connection, company_id: int, today: str | None = None,
+          amount: float = guarantee_model.DEFAULT_AMOUNT) -> dict | None:
+    """Hela /api/guarantee-svaret, eller None om bolaget saknas. `amount` är garantibeloppet som
+    utförsäljning och lönsamhetsmodell räknas på (1 MSEK om inget anges)."""
     from .web import FLAG_TEXT, latest_rows
 
     today = today or date.today().isoformat()
@@ -204,7 +206,8 @@ def build(connection: sqlite3.Connection, company_id: int, today: str | None = N
     rates = latest_rates(connection)
     cap_row = load_market(connection).get(company_id)
     item = next((i for i in latest_rows(connection) if i["id"] == company_id), None)
-    history = load_history(connection).get(company_id, [])
+    all_history = load_history(connection)
+    history = all_history.get(company_id, [])
     emissions, financing = recent_financing(history, today)
     need = need_breakdown(item, rates) if item else None
     market_row = market.load(connection, company_id)
@@ -219,6 +222,13 @@ def build(connection: sqlite3.Connection, company_id: int, today: str | None = N
     guarantee_info = guarantee_history(history)
     extras = {"top3_pct": (owner_info or {}).get("top3_pct"), "short_total_pct": short_total,
               "avg_subscription_rate_pct": (guarantee_info or {}).get("avg_subscription_rate_pct")}
+    points = market.load_daily(connection, company_id)
+    liquidity_info = liquidity.block(points, history, market_info.get("avg_daily_turnover_3m"),
+                                     factor=_sek(1.0, (market_row or {}).get("currency"), rates) or 1.0,
+                                     amount=amount)
+    profit = guarantee_model.company_block(connection, company_id, history, points,
+                                           liquidity_info["capacity"]["turnover_per_day"], amount=amount,
+                                           today=today, all_history=all_history)
     return {
         "company": {"id": row["id"], "name": row["name"], "symbol": row["symbol"], "isin": row["isin"],
                     "market": row["market"], "segment": row["segment"], "sector": (cap_row or {}).get("sector")},
@@ -231,9 +241,7 @@ def build(connection: sqlite3.Connection, company_id: int, today: str | None = N
         "next_report": next_report(connection, today).get(company_id),
         "owners": owner_info, "short_positions": short_list, "short_total_pct": short_total,
         "guarantee_history": guarantee_info, "warrants_outstanding": warrants_outstanding(history, today),
-        "liquidity": liquidity.block(market.load_daily(connection, company_id), history,
-                                     market_info.get("avg_daily_turnover_3m"),
-                                     factor=_sek(1.0, (market_row or {}).get("currency"), rates) or 1.0),
+        "liquidity": liquidity_info, "profit_model": profit,
         "updated_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
     }
 

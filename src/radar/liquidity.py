@@ -14,6 +14,7 @@ Två delar:
 
 from __future__ import annotations
 
+import re
 from datetime import date, timedelta
 from statistics import median
 
@@ -27,6 +28,11 @@ DEFAULT_AMOUNT = 1_000_000.0
 DEAL_GAP_DAYS = 45           # garantiposter närmare än så den föregående hör till samma affär
 OUTCOME_WINDOW_DAYS = 75     # utfall och kvittning letas så här långt efter affärens senaste post
 OUTCOME_TYPES = ("rights_issue", "directed_issue", "warrants")
+UNIT_PREMIUM = 1.3           # teckningskurs över 1,3 x kursen före beskedet är ett pris per unit, inte per aktie
+PRE_CLOSE_DAYS = 10
+# "30 SEK per unit, motsvarande 15 SEK per aktie" / "SEK 0.39 per unit, corresponding to SEK 0.078 per Class B share"
+PER_SHARE = re.compile(r"(?:motsvarande|corresponding to|equivalent to)\D{0,30}?(\d+(?:[.,]\d+)?)\s*(?:SEK|kr|kronor)?"
+                       r"\s*per\s+(?:ny\s+|new\s+)?(?:class\s+b\s+|b-?\s?)?(?:aktie|share)\b", re.I)
 
 
 def _day(text: str | None) -> date | None:
@@ -34,6 +40,26 @@ def _day(text: str | None) -> date | None:
         return date.fromisoformat((text or "")[:10])
     except ValueError:
         return None
+
+
+def per_share_price(rows: list[dict]) -> float | None:
+    """Teckningskursen per aktie när pressmeddelandet anger den bredvid priset per unit."""
+    for row in rows:
+        match = PER_SHARE.search(row.get("quote") or "")
+        if match:
+            value = float(match.group(1).replace(",", "."))
+            if value > 0:
+                return value
+    return None
+
+
+def close_before(points: list[dict], day: str | None, max_days: int = PRE_CLOSE_DAYS) -> float | None:
+    """Stängningskursen senast före `day`, om den ligger högst max_days dagar före."""
+    start = _day(day)
+    before = [p for p in points if p["date"] < (day or "")[:10]]
+    if not start or not before or (start - _day(before[-1]["date"])).days > max_days:
+        return None
+    return before[-1]["close"]
 
 
 def median_turnover(points: list[dict], factor: float = 1.0) -> float | None:
@@ -130,6 +156,10 @@ def deal_terms(group: list[dict], rows: list[dict]) -> dict:
     share_fee = _max(set_offs, "guarantee_fee_pct")
     fee_in_shares = bool(set_offs) and (share_fee is not None or cash_fee is not None)
     fee_price = _first(set_offs, "issue_price") or issue_price
+    share_price = per_share_price(group + window)   # units: priset per aktie, inte per unit
+    if share_price:
+        issue_price = share_price if issue_price is None or issue_price > share_price * 1.01 else issue_price
+        fee_price = share_price if fee_price is None or fee_price > share_price * 1.01 else fee_price
     latest_first = sorted(outcomes, key=lambda r: r["event_date"], reverse=True)
     subscription = _first(latest_first, "subscription_rate_pct")
     utilized = _first(latest_first + group, "guarantee_utilized")   # angivet utnyttjande går före uppskattning
@@ -173,6 +203,10 @@ def deal_return(terms: dict, points: list[dict], amount: float = DEFAULT_AMOUNT)
     shares = fee_shares + allotted
     if shares <= 0:
         result.update(result=round(cash), result_pct=round(100 * cash / amount, 1))
+        return result
+    before = close_before(points, terms["date"])
+    if before and max(price or 0, terms["fee_price"] or 0) > UNIT_PREMIUM * before:
+        result["missing"] = "teckningskursen per aktie saknas (pris per unit)"
         return result
     sim = simulate(points, terms["outcome_date"] or terms["date"], shares)
     if sim is None:
