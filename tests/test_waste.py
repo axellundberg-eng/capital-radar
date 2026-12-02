@@ -47,3 +47,9 @@ def test_report_answer_with_one_row_per_kind_gives_the_same_facts_as_one_row_per
     a, b = parse_response(json.dumps(grouped)), parse_response(json.dumps(legacy))
     assert a.facts == b.facts and len(a.facts) == 3
     assert {f.value for f in a.facts if f.kind == "operating_cash_flow"} == {-8_369_000, -24_996_000}
+
+
+def test_loans_far_down_in_a_long_release_are_kept():
+    filler = "\n".join(f"Stycke {i} om bolagets verksamhet och marknad." * 3 for i in range(400))
+    text = "Rubrik\n" + filler + "\nBolaget har tagit upp ett brygglån om 10 MSEK som återbetalas ur emissionen.\n" + filler
+    assert "brygglån om 10 MSEK" in trim_text(text)

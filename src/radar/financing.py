@@ -100,14 +100,16 @@ Regler:
 # Därför skickas början plus utdrag längre ned, i stället för hela texten. Rådgivare och garanter tas först
 # (fönster runt nyckelordet, så att de syns även i långa stycken), sedan övriga villkor i mån av plats.
 HEAD_CHARS = 5000
-TAIL_CHARS = 3500
+TAIL_CHARS = 5000          # texten börjar vid rubriken (from_title), så utdragen får mer plats än förut
 ADVISER_PARAGRAPH = re.compile(
     r"rådgivare|advis|emissionsinstitut|issuing\s+agent|legal\s+counsel", re.I)
 PRIORITY_PARAGRAPH = re.compile(
     r"garant|guarant|underwrit|teckningsåtagande|subscription\s+commitment|toppgaranti", re.I)
+# lån och optioner längre ned i långa pressmeddelanden försvann annars vid omläsningen (brygglån, TO-serier)
 KEY_PARAGRAPH = re.compile(
     r"ersättning|compensation|premie|teckningskurs|subscription\s+price|utspädning|dilution"
-    r"|likvid|proceeds|kvittning|set-?off|utfall|outcome|teckningsgrad|subscribed", re.I)
+    r"|likvid|proceeds|kvittning|set-?off|utfall|outcome|teckningsgrad|subscribed"
+    r"|lån\b|brygglån|låne|loan|kredit|credit\s+facility|konvertib|convertible|teckningsoption|warrant", re.I)
 
 
 def _windows(paragraph: str, pattern: re.Pattern) -> list[tuple[int, int]]:
@@ -123,7 +125,7 @@ def _windows(paragraph: str, pattern: re.Pattern) -> list[tuple[int, int]]:
 
 
 def trim_text(text: str) -> str:
-    """Början av texten plus utdrag längre ned (rådgivare och garanter först), högst cirka 8 500 tecken."""
+    """Början av texten plus utdrag längre ned (rådgivare och garanter först), högst cirka 10 000 tecken."""
     text = text or ""
     if len(text) <= HEAD_CHARS + TAIL_CHARS:
         return text
