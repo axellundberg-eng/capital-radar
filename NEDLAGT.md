@@ -1,24 +1,12 @@
-# Capital Radar är nedlagt (2 december 2026)
+# Nedläggning och omstart
 
-Projektet stängdes ned för att få bort kostnaderna. Koden finns kvar här och kan startas igen.
+- **2 december 2026:** projektet stängdes ned för att få bort kostnaderna. Servern i Falkenstein
+  (2.31.136.11) togs bort. Slutlig databas: `C:\Users\Axel Lundberg\capital-radar-backups\radar-final-20261202.db.gz`
+  (sha256 `4f37b624561abc9f74b0cb99102cc2423c3bc79fe1e48f22168561a3e20c8e05`).
+- **4 december 2026:** startat igen på en ny server: Hetzner CPX02 (1 vCPU, 1 GB RAM, 2 GB växlingsminne)
+  i Helsingfors, IP `5.222.62.71`, 5,49 €/mån. CX23 var slut i alla europeiska regioner. Databasen
+  återställdes från säkerhetskopian ovan. CI bygger och driftsätter igen när repo-variabeln `DEPLOY_HOST`
+  och hemligheten `DEPLOY_KNOWN_HOSTS` pekar på den nya servern.
 
-## Vad som stängdes
-- Tjänsterna på servern (`radar`, `radar-worker`, `cloudflared`) är stoppade med `docker compose down`.
-  Den timvisa insamlingen (MFN, DeepSeek-extraktion) körs inte längre.
-- I CI är jobben `image` (bygge till ghcr.io) och `deploy` avstängda (`if: false`). Testerna körs fortfarande
-  vid push.
-
-## Data
-- Slutlig databas: `C:\Users\Axel Lundberg\capital-radar-backups\radar-final-20261202.db.gz`
-  (gzip av `radar.db`, 137 MB okomprimerad, integritetskontrollerad,
-  sha256 `4f37b624561abc9f74b0cb99102cc2423c3bc79fe1e48f22168561a3e20c8e05`).
-- Äldre arkiv från Railway: `C:\Users\Axel Lundberg\capital-radar-backups\railway-20261104`.
-- Rapport-PDF:erna i `/data/radar-files` (3 GB) sparades inte lokalt; de är offentliga och hämtas igen från MFN.
-
-## Starta igen
-1. Skapa en server enligt `deploy/README.md` (cloud-init, Docker, användaren `deploy`).
-2. Packa upp databasen till `/srv/capital-radar/data/radar.db` (ägare uid 1000).
-3. Lägg in hemligheter med `deploy/set-secrets.sh` (DeepSeek, admin-token) och tunneln med
-   `deploy/set-tunnel-token.sh`.
-4. Ta bort `if: false` från jobben `image` och `deploy` i `.github/workflows/ci.yml`, sätt repo-variabeln
-   `DEPLOY_HOST` och hemligheterna `DEPLOY_SSH_KEY` / `DEPLOY_KNOWN_HOSTS`, och pusha till `main`.
+Rapport-PDF:erna (cirka 3 GB) från den gamla servern sparades inte; de hämtas igen från MFN vid behov.
+Starta om från noll: se `deploy/README.md`.
