@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Körs interaktivt på servern:
+# Körs på servern, interaktivt eller med token på stdin:
 #   ssh -t deploy@<server> 'bash /srv/capital-radar/deploy/set-tunnel-token.sh'
+#   Get-Content tunnel-token.txt | ssh deploy@<server> 'bash /srv/capital-radar/deploy/set-tunnel-token.sh'
 # Frågar efter Cloudflare-tunnelns token (visas inte), sparar den i .env,
 # slår på profilen "public" och startar cloudflared.
 set -euo pipefail
@@ -27,6 +28,7 @@ else
 fi
 install -m 600 .env.tmp .env && rm -f .env.tmp
 
-docker compose up -d
+# Samma version som redan körs; utan IMAGE_TAG försöker compose hämta "latest", som inte finns lokalt.
+IMAGE_TAG="$(cat .deployed-tag 2>/dev/null || echo latest)" docker compose up -d
 sleep 5
 docker compose logs --tail 5 cloudflared
