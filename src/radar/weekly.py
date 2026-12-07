@@ -120,6 +120,8 @@ def build(connection: sqlite3.Connection, today: str, *, limit: int = 5, fetch=N
         picks.append({
             "id": item["id"], "name": item["name"], "market": item.get("market"), "segment": item.get("segment"),
             "runway_today": item.get("runway_today"), "cash_today": q.cash_today, "monthly_burn": item.get("monthly_burn"),
+            # runway på bara kassan och outnyttjad kredit: är kassan slut bygger runway_today på krediten
+            "runway_cash_today": item.get("runway_cash_today"), "available_credit": item.get("available_credit"),
             "currency": item.get("currency"), "period_end": item.get("period_end"),
             "capital_need": q.capital_need, "market_cap": q.market_cap, "share_of_market_cap": q.share,
             "score": q.score, "summary": q.summary,
