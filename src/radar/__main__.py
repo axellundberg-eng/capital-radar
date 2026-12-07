@@ -375,6 +375,9 @@ def main(argv: list[str] | None = None) -> int:
     gmodel = sub.add_parser("guarantee-model", help="lönsamhetsmodellen för garantier: kalibrering och träffsäkerhet")
     gmodel.add_argument("--loo", action="store_true", help="räkna träffsäkerhet med leave-one-out (tar några sekunder)")
     gmodel.add_argument("--deals", action="store_true", help="skriv ut alla affärer modellen kalibreras på")
+    weekly = sub.add_parser("weekly", help="veckans bolag för Bergs: prospekt med kontaktuppgifter (JSON)")
+    weekly.add_argument("--limit", type=int, default=5)
+    weekly.add_argument("--record", action="store_true", help="spara urvalet så att bolagen inte föreslås igen på sex veckor")
     args = parser.parse_args(argv)
     if args.command == "serve":
         return serve()
@@ -395,6 +398,16 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "qualify":
         return qualify_command(args, connection, today)
+    if args.command == "weekly":
+        from . import weekly as weekly_module
+        from .fetch import fetch_text
+
+        def fetch(url):
+            return fetch_text(url, timeout=min(settings.http_timeout, 30.0), user_agent=settings.user_agent)
+
+        result = weekly_module.build(connection, today, limit=max(1, args.limit), fetch=fetch, record=args.record)
+        print(json.dumps(result, ensure_ascii=False, default=str, indent=1))
+        return 0
     if args.command == "guarantee-model":
         from . import guarantee_model
 
