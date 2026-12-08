@@ -23,7 +23,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Callable
 
-from . import authorizations, history, plans
+from . import authorizations, history, plans, relations
 from .batch import run_latest
 from .collect import collect_all
 from .db import connect
@@ -143,7 +143,7 @@ def _plans_step(settings: Settings, log: Callable[[str], None]) -> dict:
         connection = connect(settings.db_path)
         try:
             notices = plans.fetch_notices(connection, settings, log=log)
-            return {"notices": notices, **plans.run(connection)}
+            return {"notices": notices, **plans.run(connection), "relations": relations.run(connection)}
         finally:
             connection.close()
     except Exception as error:  # noqa: BLE001

@@ -173,6 +173,11 @@ CREATE TABLE IF NOT EXISTS financing_signals (   -- stämmobeslut och uttalade p
     UNIQUE(kind, document_id)
 );
 CREATE INDEX IF NOT EXISTS financing_signals_company ON financing_signals(company_id, published_at);
+CREATE TABLE IF NOT EXISTS party_relations (   -- relation till Bergs, Eminova, Erik Penser ur bolagens texter, se relations.py
+    company_id INTEGER NOT NULL, party TEXT NOT NULL, kind TEXT NOT NULL,   -- ca | deal
+    quote TEXT, published_at TEXT, url TEXT, created_at TEXT NOT NULL,
+    PRIMARY KEY (company_id, party)
+);
 CREATE TABLE IF NOT EXISTS company_sectors (     -- bransch per bolag, se sectors.py
     company_id INTEGER PRIMARY KEY,
     icb TEXT,                          -- ICB-bransch från Nasdaq (gamla databasen), t.ex. Health Care

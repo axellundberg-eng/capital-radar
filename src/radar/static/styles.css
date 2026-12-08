@@ -651,3 +651,10 @@ tr.expandable td > .namecell { max-width: calc(100% - 52px); }
 
 .top .logout { background: transparent; color: rgba(255,255,255,.8); border-color: rgba(255,255,255,.22); }
 .top .logout:hover { color: var(--mint); border-color: var(--mint); }
+
+/* Relationer: Bergs, Eminova, Erik Penser Bank */
+.rel-badges { display: inline-flex; gap: 4px; margin-left: 6px; vertical-align: middle; }
+.pill.rel { font-size: 10px; padding: 1px 7px; letter-spacing: .03em; cursor: help; background: var(--select-bg); color: var(--select); border: 1px solid var(--select); }
+.pill.rel-eminova { background: var(--target-bg); color: var(--target); border-color: var(--target); }
+.pill.rel-penser { background: var(--muted-bg); color: var(--muted); border-color: var(--line); }
+.insights { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }

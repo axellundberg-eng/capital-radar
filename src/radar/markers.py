@@ -18,10 +18,15 @@ import sqlite3
 from datetime import date, timedelta
 
 from .calendar import next_report
+from . import relations as relations_module
 from .plans import DONE_TITLE, active_all
 
 # Ordning = visningsordning i filter och detaljpanel. (nyckel, etikett, nivå)
 MARKERS = (
+    ("bergs_ca", "Bergs är Certified Adviser", "relation"),
+    ("bergs_deal", "Bergs har arbetat med bolaget", "relation"),
+    ("eminova", "Eminova är rådgivare eller emissionsinstitut", "relation"),
+    ("penser", "Erik Penser Bank (tidigare relation)", "relation"),
     ("stamma_issue", "Stämmobeslut om emission", "capital"),
     ("egm_called", "Kallelse till extra stämma", "capital"),
     ("plan", "Planerad kapitalanskaffning", "capital"),
@@ -72,8 +77,22 @@ def _raised_after(events: list[dict], day: str) -> bool:
                for e in events)
 
 
+ROLE_TEXT = {"ca": "Certified Adviser", "deal": "rådgivare eller emissionsinstitut i en affär"}
+
+
+def relation_markers(relations: list[dict]) -> list[dict]:
+    """Markörer för relationer (relations.py): Bergs CA eller affär, Eminova och Erik Penser Bank."""
+    out = []
+    for r in relations or []:
+        key = {"bergs": "bergs_ca" if r["kind"] == "ca" else "bergs_deal", "eminova": "eminova", "penser": "penser"}.get(r["party"])
+        if key:
+            detail = f"{ROLE_TEXT.get(r['kind'], r['kind']).capitalize()}: {r.get('quote') or ''}"
+            out.append(_marker(key, detail, r.get("published_at"), r.get("url")))
+    return out
+
+
 def for_company(item: dict, signals: list[dict], events: list[dict], report: dict | None,
-                titles: list[dict], today: str) -> list[dict]:
+                titles: list[dict], today: str, relations: list[dict] | None = None) -> list[dict]:
     """Markörer för ett bolag. `item` är en rad ur web.latest_rows, `signals` ur plans.active_all,
     `events` ur qualify.load_history, `report` ur calendar.next_report och `titles` nyhetsrubriker."""
     day = date.fromisoformat(today[:10])
@@ -130,6 +149,8 @@ def for_company(item: dict, signals: list[dict], events: list[dict], report: dic
             found["mgmt_change"] = _marker("mgmt_change", t["title"], t["published_at"][:10], t["url"])
         if "lp_ended" not in found and LP_ENDED.search(t["title"]):
             found["lp_ended"] = _marker("lp_ended", t["title"], t["published_at"][:10], t["url"])
+    for marker in relation_markers(relations or []):
+        found[marker["key"]] = marker
     return sorted(found.values(), key=lambda m: ORDER[m["key"]])
 
 
@@ -143,11 +164,12 @@ def attach(connection: sqlite3.Connection, items: list[dict], history: dict[int,
             """SELECT company_id, title, published_at, url FROM news WHERE substr(published_at, 1, 10) >= ?
                ORDER BY published_at DESC""", (cutoff,)):
         titles.setdefault(row["company_id"], []).append(dict(row))
+    party = relations_module.load(connection)
     for item in items:
         company_signals = signals.get(item["id"], [])
         item["capital_signal"] = company_signals[0] if company_signals else None
         item["markers"] = for_company(item, company_signals, history.get(item["id"], []),
-                                      reports.get(item["id"]), titles.get(item["id"], []), today)
+                                      reports.get(item["id"]), titles.get(item["id"], []), today, party.get(item["id"]))
 
 
 def need_level(markers: list[dict]) -> str | None:

@@ -167,3 +167,12 @@ def test_decisions_after_a_completed_issue_headline_are_not_signals(tmp_path):
     assert not plans.DONE_TITLE.search("Climeon utreder förutsättningarna för att genomföra en riktad nyemission")
     leo = "Beslut om riktad nyemission av B-aktier till teckningsberättigade som omfattas av 16 kap aktiebolagslagen."
     assert plans.find_egm_issue("Kallelse till extra bolagsstämma i X", leo) is None
+
+
+def test_relation_markers_have_their_own_tier_and_do_not_affect_need_level():
+    rel = [{"party": "bergs", "kind": "ca", "quote": "Certified Adviser Bergs Securities", "published_at": "2026-11-01", "url": "u"},
+           {"party": "penser", "kind": "deal", "quote": "Erik Penser Bank rådgivare", "published_at": "2026-05-01", "url": None}]
+    found = markers.for_company(_item(), [], [], None, [], TODAY, rel)
+    assert [m["key"] for m in found] == ["bergs_ca", "penser"] and {m["tier"] for m in found} == {"relation"}
+    assert markers.need_level(found) is None
+    assert found[0]["detail"].startswith("Certified adviser:")

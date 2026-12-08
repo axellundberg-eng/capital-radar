@@ -353,6 +353,11 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("fx", help="hämta dagens växelkurser från Riksbanken")
     plans_cmd = sub.add_parser("plans", help="bygg om signaler om stämmobeslut och planerad kapitalanskaffning")
     plans_cmd.add_argument("--fetch", type=int, default=0, help="hämta först text för högst N kallelser")
+    rel_cmd = sub.add_parser("relations", help="lista bolag med relation till Bergs, Eminova eller Erik Penser Bank")
+    rel_cmd.add_argument("--party", default="bergs", choices=["bergs", "eminova", "penser"])
+    rel_cmd.add_argument("--max-runway", type=float, help="bara bolag med runway högst så många månader")
+    rel_cmd.add_argument("--ca", action="store_true", help="bara bolag där parten är Certified Adviser")
+    rel_cmd.add_argument("--json", action="store_true")
     sectors_cmd = sub.add_parser("sectors", help="ICB-bransch och underbransch per bolag")
     sectors_cmd.add_argument("--limit", type=int, default=60, help="högst så många AI-klassningar")
     sectors_cmd.add_argument("--set", nargs=2, metavar=("BOLAG_ID", "UNDERBRANSCH"), help="sätt underbransch för hand")
@@ -436,7 +441,23 @@ def main(argv: list[str] | None = None) -> int:
         from . import plans
 
         notices = plans.fetch_notices(connection, settings, limit=args.fetch) if args.fetch else {}
-        print(json.dumps({"notices": notices, **plans.run(connection)}, ensure_ascii=False))
+        from . import relations
+
+        print(json.dumps({"notices": notices, **plans.run(connection), "relations": relations.run(connection)},
+                         ensure_ascii=False))
+        return 0
+    if args.command == "relations":
+        from . import relations
+
+        rows = relations.listing(connection, args.party, args.max_runway, args.ca)
+        if args.json:
+            print(json.dumps(rows, ensure_ascii=False))
+            return 0
+        print(f"{len(rows)} bolag med relation till {relations.PARTIES[args.party][0]}")
+        for r in rows:
+            runway = "—" if r["runway"] is None else f"{r['runway']:.1f}"
+            print(f"{r['name'][:30]:30} {r['relation']:5} {r['band']:10} runway {runway:>5} mån  kassa {r['cash_msek']:>6} MSEK  "
+                  f"{'; '.join(r['markers'])[:70]}")
         return 0
     if args.command == "sectors":
         from . import sectors

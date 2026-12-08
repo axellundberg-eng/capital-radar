@@ -101,7 +101,7 @@ function chips(item) {
 // ---------- Filter: runway-grupper (lager 1) och bransch/markörer (lager 2), båda med flerval ----------
 const FACETS = ["sector", "marker"];
 const FACET_LABEL = { sector: "Bransch", marker: "Markörer" };
-const TIER_LABEL = { capital: "Uttalat kapitalbehov", half: "Indirekt kapitalbehov", context: "Sammanhang" };
+const TIER_LABEL = { relation: "Relation", capital: "Uttalat kapitalbehov", half: "Indirekt kapitalbehov", context: "Sammanhang" };
 
 function bandMatch(item) { return !state.bands.size || state.bands.has(item.band); }
 
@@ -206,7 +206,19 @@ function renderInsights() {
   host.innerHTML = card("need", "Tecken på kapitalbehov", need, "prospekt med stämmobeslut, plan, rapportvarning eller lån · visa →", false)
     + card("going", "Finansiering krävs", going, "enligt bolagens senaste rapport", goingOn)
     + card("changed", "Ändrade senaste 7 dagarna", items.filter(changedRecently).length, "bytt grupp eller ny finansiering", state.quick === "changed")
+    + card("bergs", "Bergs-bolag", items.filter(isBergs).length, "Certified Adviser eller rådgivare i en affär", isBergsFilter())
     + card("watch", "Bevakade", watch.size, watch.size ? "dina stjärnmärkta bolag" : "stjärnmärk bolag för att följa dem", state.quick === "watch");
+}
+
+const BERGS_KEYS = ["bergs_ca", "bergs_deal"];
+function isBergs(item) { return (item.markers || []).some((m) => BERGS_KEYS.includes(m.key)); }
+function isBergsFilter() { return state.facets.marker.size === 2 && BERGS_KEYS.every((k) => state.facets.marker.has(k)); }
+// Märke bredvid bolagsnamnet för relationer: CA, rådgivare, Eminova och Erik Penser Bank.
+function relationBadges(item) {
+  const text = { bergs_ca: "Bergs CA", bergs_deal: "Bergs", eminova: "Eminova", penser: "Penser" };
+  const tags = (item.markers || []).filter((m) => text[m.key]).map((m) =>
+    `<span class="pill rel rel-${m.key}"${tipAttr(`<strong>${escapeHtml(m.label)}</strong><br>${escapeHtml(m.detail || "")}`)}>${text[m.key]}</span>`);
+  return tags.length ? ` <span class="rel-badges">${tags.join("")}</span>` : "";
 }
 
 function renderList() {
@@ -725,7 +737,7 @@ function renderRows() {
   const rows = visible();
   $("#rows").innerHTML = rows.length ? rows.map((item) => `
     <tr data-id="${item.id}" class="${state.selected === item.id ? "selected" : ""}" tabindex="0">
-      <td>${starButton(item)}<span class="namecell"><strong>${escapeHtml(item.name)}</strong>${changeBadge(item)}<small>${escapeHtml(item.market || "")}${sectorText(item)}</small>${chips(item)}</span></td>
+      <td>${starButton(item)}<span class="namecell"><strong>${escapeHtml(item.name)}</strong>${relationBadges(item)}${changeBadge(item)}<small>${escapeHtml(item.market || "")}${sectorText(item)}</small>${chips(item)}</span></td>
       <td class="num">${runwayCell(item)}</td>
       <td class="num">${item.cash_flow_positive ? "—" : msek(item.monthly_burn, item.currency)}</td>
       <td class="num">${msek(item.cash, item.currency)}</td>
@@ -777,7 +789,7 @@ function prospectRow(item, expandable) {
   const aria = expandable ? ` aria-expanded="${open}"` : "";
   return `
     <tr data-id="${item.id}" class="${state.selected === item.id ? "selected" : ""}${expandable ? " expandable" : ""}${open ? " open" : ""}" tabindex="0"${aria}>
-      <td>${chev}${starButton(item)}<span class="namecell"><strong>${escapeHtml(item.name)}</strong><small>${escapeHtml(item.market || "")}${sectorText(item)}</small>${nextReport(item)}</span></td>
+      <td>${chev}${starButton(item)}<span class="namecell"><strong>${escapeHtml(item.name)}</strong>${relationBadges(item)}<small>${escapeHtml(item.market || "")}${sectorText(item)}</small>${nextReport(item)}</span></td>
       <td class="num"><span class="score ${scoreClass(item.score)}" title="${escapeHtml(item.summary)}">${item.score}</span></td>
       <td class="num"><span class="pill band-${item.band}">${months(item.runway_today)}</span>${runwayBar(item)}${proForma(item)}${signalPill(item)}</td>
       <td class="num">${msek(item.capital_need)}</td>
@@ -1249,6 +1261,11 @@ document.addEventListener("click", (event) => {
   if (insight) {
     const key = insight.dataset.insight;
     if (key === "need") { setView("prospects"); return; }
+    if (key === "bergs") {
+      state.facets.marker = new Set(isBergsFilter() ? [] : BERGS_KEYS);
+      if (!isBergsFilter()) { state.bands.clear(); state.quick = null; }
+      renderList(); renderProspects(false); return;
+    }
     if (key === "going") {
       const on = state.facets.marker.size === 1 && state.facets.marker.has("going_concern");
       state.facets.marker = new Set(on ? [] : ["going_concern"]);
